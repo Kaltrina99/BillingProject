@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import { fetchWrapper } from '_helpers';
 
 const ProductForm = ({ onProductCreated }) => {
   const [product, setProduct] = useState({
     productName: '',
     price: 0,
-    // Other product properties
   });
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -18,17 +19,22 @@ const ProductForm = ({ onProductCreated }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+    setIsSubmitting(true);
     try {
-      const response = await axios.post(`${process.env.REACT_APP_API_URL}/api/Product`, product);
-      onProductCreated(response.data);
-      // Reset form
+      const createdProduct = await fetchWrapper.post(
+        `${process.env.REACT_APP_API_URL}/api/Product`,
+        { ...product, price: Number(product.price) }
+      );
+      onProductCreated(createdProduct);
       setProduct({
         productName: '',
         price: 0,
       });
     } catch (error) {
-      console.error('Error creating product:', error);
-      // Handle error, display an error message, etc.
+      setError(typeof error === 'string' ? error : 'Unable to create product. Please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -37,15 +43,33 @@ const ProductForm = ({ onProductCreated }) => {
       <h2>Create New Product</h2>
       <form onSubmit={handleSubmit}>
         <div>
-          <label>Product Name:</label>
-          <input type="text" name="productName" value={product.productName} onChange={handleChange} />
+          <label htmlFor="productName">Product Name:</label>
+          <input
+            id="productName"
+            type="text"
+            name="productName"
+            value={product.productName}
+            onChange={handleChange}
+            required
+          />
         </div>
         <div>
-          <label>Price:</label>
-          <input type="number" name="price" value={product.price} onChange={handleChange} />
+          <label htmlFor="price">Price:</label>
+          <input
+            id="price"
+            type="number"
+            name="price"
+            min="0"
+            step="0.01"
+            value={product.price}
+            onChange={handleChange}
+            required
+          />
         </div>
-        {/* Add more input fields for other product properties */}
-        <button type="submit">Create</button>
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Creating…' : 'Create'}
+        </button>
+        {error && <p role="alert">{error}</p>}
       </form>
     </div>
   );

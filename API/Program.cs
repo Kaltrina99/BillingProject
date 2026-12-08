@@ -2,23 +2,36 @@
 using WebApi.Helpers;
 using WebApi.Services;
 using Microsoft.EntityFrameworkCore;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var jwtSecret = builder.Configuration["AppSettings:Secret"];
+if (Encoding.UTF8.GetByteCount(jwtSecret ?? string.Empty) < 32)
+{
+    throw new InvalidOperationException(
+        "Configure AppSettings:Secret with at least 32 UTF-8 bytes before starting the API.");
+}
 
 // add services to DI container
 {
     var services = builder.Services;
 
     services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+        options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-    services.AddCors();
+    var allowedOrigins = builder.Configuration
+        .GetSection("Cors:AllowedOrigins")
+        .Get<string[]>() ?? Array.Empty<string>();
+
+    services.AddCors(options => options.AddDefaultPolicy(policy => policy
+        .WithOrigins(allowedOrigins)
+        .AllowAnyMethod()
+        .AllowAnyHeader()));
     services.AddControllers();
     services.AddSwaggerGen();
-    // configure strongly typed settings object
     services.Configure<AppSettings>(builder.Configuration.GetSection("AppSettings"));
 
-    // configure DI for application services
     services.AddScoped<IUserService, UserService>();
     services.AddScoped<IProductService, ProductService>();
     services.AddScoped<IOrderItemService, OrderItemService>();
@@ -27,22 +40,18 @@ var builder = WebApplication.CreateBuilder(args);
 
 var app = builder.Build();
 
-// configure HTTP request pipeline
+app.UseCors();
+
+if (app.Environment.IsDevelopment())
 {
-    // global cors policy
-    app.UseCors(x => x
-        .AllowAnyOrigin()
-        .AllowAnyMethod()
-        .AllowAnyHeader());
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "My Test1 Api v1");
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Billing API v1");
     });
-    // custom jwt auth middleware
-    app.UseMiddleware<JwtMiddleware>();
-
-    app.MapControllers();
 }
 
-app.Run("http://localhost:4000");
+app.UseMiddleware<JwtMiddleware>();
+app.MapControllers();
+
+app.Run();

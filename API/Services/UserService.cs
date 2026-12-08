@@ -1,6 +1,7 @@
 namespace WebApi.Services;
 
 using BillingSystem.API.Data;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -19,14 +20,9 @@ public interface IUserService
 
 public class UserService : IUserService
 {
-    // users hardcoded for simplicity, store in a db with hashed passwords in production applications
-    //private List<User> _users = new List<User>
-    //{
-    //    new User { Id = 1, FirstName = "Test", LastName = "User", Username = "test", Password = "test" }
-    //};
-
     private readonly AppSettings _appSettings;
     private readonly AppDbContext _users;
+    private readonly PasswordHasher<User> _passwordHasher = new();
 
     public UserService(IOptions<AppSettings> appSettings, AppDbContext users)
     {
@@ -36,13 +32,12 @@ public class UserService : IUserService
 
     public AuthenticateResponse Authenticate(AuthenticateRequest model)
     {
-        var user = _users.Users.SingleOrDefault(x => x.Username == model.Username && x.Password == model.Password);
+        var user = _users.Users.SingleOrDefault(x => x.Username == model.Username);
 
-        // return null if user not found
-        if (user == null) return null;
+        if (user == null || !VerifyPassword(user, model.Password))
+            return null;
 
-        // authentication successful so generate jwt token
-        var token = generateJwtToken(user);
+        var token = GenerateJwtToken(user);
 
         return new AuthenticateResponse(user, token);
     }
@@ -59,11 +54,48 @@ public class UserService : IUserService
 
     // helper methods
 
-    private string generateJwtToken(User user)
+    private bool VerifyPassword(User user, string password)
+    {
+        if (string.IsNullOrEmpty(user.Password))
+            return false;
+
+        // Upgrade legacy plaintext credentials after a successful login.
+        if (user.Password == password)
+        {
+            SavePasswordHash(user, password);
+            return true;
+        }
+
+        PasswordVerificationResult result;
+        try
+        {
+            result = _passwordHasher.VerifyHashedPassword(user, user.Password, password);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        if (result == PasswordVerificationResult.Failed)
+            return false;
+
+        if (result == PasswordVerificationResult.SuccessRehashNeeded)
+            SavePasswordHash(user, password);
+
+        return true;
+    }
+
+    private void SavePasswordHash(User user, string password)
+    {
+        user.Password = _passwordHasher.HashPassword(user, password);
+        _users.SaveChanges();
+    }
+
+    private string GenerateJwtToken(User user)
     {
         // generate token that is valid for 7 days
         var tokenHandler = new JwtSecurityTokenHandler();
-        var key = Encoding.ASCII.GetBytes(_appSettings.Secret);
+        var key = Encoding.UTF8.GetBytes(_appSettings.Secret);
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(new[] { new Claim("id", user.Id.ToString()) }),
