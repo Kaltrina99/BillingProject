@@ -1,5 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WebApi.Helpers;
 using WebApi.Models;
 using WebApi.Services;
 
@@ -7,7 +7,6 @@ namespace WebApi.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [AllowAnonymous]
     public class ProductController : ControllerBase
     {
         private IProductService _productService;
@@ -18,6 +17,7 @@ namespace WebApi.Controllers
         }
 
         [HttpGet]
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
         public IActionResult GetAllProducts()
         {
             var products = _productService.GetAllProducts();
@@ -25,6 +25,7 @@ namespace WebApi.Controllers
         }
 
         [HttpGet("{productId}")]
+        [Microsoft.AspNetCore.Authorization.AllowAnonymous]
         public IActionResult GetProductById(int productId)
         {
             var product = _productService.GetProductById(productId);
@@ -36,6 +37,7 @@ namespace WebApi.Controllers
         }
 
         [HttpPost]
+        [Authorize]
         public IActionResult CreateProduct(ProductRequest productDto)
         {
             var createdProduct = _productService.CreateProduct(productDto);
@@ -43,6 +45,7 @@ namespace WebApi.Controllers
         }
 
         [HttpPut("{productId}")]
+        [Authorize]
         public IActionResult UpdateProduct(int productId, ProductRequest productDto)
         {
             var updatedProduct = _productService.UpdateProduct(productId, productDto);
@@ -54,6 +57,7 @@ namespace WebApi.Controllers
         }
 
         [HttpDelete("{productId}")]
+        [Authorize]
         public IActionResult DeleteProduct(int productId)
         {
             _productService.DeleteProduct(productId);

@@ -27,7 +27,14 @@ function App() {
                         }
                     />
                     <Route path="/login" element={<Login />} />
-                    <Route path="/product" element={<Product />} />
+                    <Route
+                        path="/product"
+                        element={
+                            <PrivateRoute>
+                                <Product />
+                            </PrivateRoute>
+                        }
+                    />
                     <Route path="*" element={<Navigate to="/" />} />
                 </Routes>
             </div>
